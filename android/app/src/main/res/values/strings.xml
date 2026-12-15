@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">YouTube Insight Builder</string>
+    <string name="tagline">Paste or share a video link, pull subtitles or audio, and build timestamped notes.</string>
+    <string name="url_hint">Video link</string>
+    <string name="paste">Paste</string>
+    <string name="run">Run</string>
+    <string name="section_actions">What to download</string>
+    <string name="cb_video">Download MP4</string>
+    <string name="quality">Quality </string>
+    <string name="cb_subs">Download subtitles</string>
+    <string name="cb_audio">Download audio (M4A)</string>
+    <string name="cb_notes">Generate summary, chapters, quotes, timestamps</string>
+    <string name="section_clip">Clip (optional)</string>
+    <string name="clip_start">Start</string>
+    <string name="clip_end">End</string>
+    <string name="to">to</string>
+    <string name="clear">Clear</string>
+    <string name="clip_help">Blank = whole video. 90, 1:30, 1:02:03 or 1m30s. Subtitles stay full-length.</string>
+    <string name="section_cookies">YouTube sign-in</string>
+    <string name="sign_in">Sign in to YouTube</string>
+    <string name="import_cookies">Import cookies.txt</string>
+    <string name="update_tools">Update yt-dlp</string>
+    <string name="ready">Ready</string>
+    <string name="cancel">Cancel</string>
+    <string name="copy_logs">Copy logs</string>
+    <string name="open_folder">Open files</string>
+    <string name="sign_in_title">Sign in to YouTube</string>
+    <string name="sign_in_done">Done – save sign-in</string>
+</resources>
