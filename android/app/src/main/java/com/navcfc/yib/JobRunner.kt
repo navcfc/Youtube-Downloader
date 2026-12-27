@@ -86,6 +86,7 @@ object JobRunner {
         synchronized(this) {
             if (_state.value.running) return false
             cancelRequested = false
+            xSyndication = false
             synchronized(logBuf) { logBuf.setLength(0) }
             _state.value = State(running = true, status = "Running...")
             return true
@@ -124,7 +125,7 @@ object JobRunner {
         } catch (e: Exception) {
             log("  Update failed: ${e.message}\n")
         }
-        log("yt-dlp version: ${YoutubeDL.getInstance().versionName(ctx.applicationContext) ?: "unknown"}\n")
+        log("yt-dlp version: ${ytDlpVersion(ctx) ?: "unknown"}\n")
     }
 
     /** "Update yt-dlp" button. */
@@ -142,7 +143,7 @@ object JobRunner {
     }
 
     fun ytDlpVersion(ctx: Context): String? = try {
-        YoutubeDL.getInstance().versionName(ctx.applicationContext)
+        YoutubeDL.getInstance().versionName(ctx.applicationContext)?.removePrefix("yt-dlp")?.trim()
     } catch (_: Exception) {
         null
     }
@@ -159,10 +160,17 @@ object JobRunner {
         log(line.trimEnd() + "\n")
     }
 
+    private val xUrl = Regex("^https?://([a-z0-9-]+\\.)?(x|twitter)\\.com/", RegexOption.IGNORE_CASE)
+
+    /** X now often refuses yt-dlp's anonymous (guest token) API; its public embed API still works. */
+    @Volatile private var xSyndication = false
+
     private fun ytdlp(url: String, args: List<String>, check: Boolean = true): Boolean {
         if (cancelRequested) throw Cancelled()
+        val isX = xUrl.containsMatchIn(url)
         val req = YoutubeDLRequest(url)
         req.addCommands(args)
+        if (isX && xSyndication) req.addCommands(listOf("--extractor-args", "twitter:api=syndication"))
         return try {
             val resp = YoutubeDL.getInstance().execute(req, PROCESS_ID) { pct, _, line -> handleLine(pct, line) }
             if (resp.err.isNotBlank()) log(resp.err.trimEnd() + "\n")
@@ -171,7 +179,13 @@ object JobRunner {
             throw Cancelled()
         } catch (e: YoutubeDLException) {
             if (cancelRequested) throw Cancelled()
-            log((e.message ?: e.toString()).trimEnd() + "\n")
+            val msg = (e.message ?: e.toString()).trimEnd()
+            log(msg + "\n")
+            if (isX && !xSyndication && msg.contains("[twitter]")) {
+                xSyndication = true
+                log("X refused the anonymous request. Retrying through X's public embed API...\n")
+                return ytdlp(url, args, check)
+            }
             if (check) throw StepFailed("Step failed.")
             false
         } catch (e: InterruptedException) {
@@ -284,7 +298,7 @@ object JobRunner {
             "--concurrent-fragments", "4", "--encoding", "utf-8",
         )
         if (Cookies.present(ctx)) {
-            log("Using YouTube sign-in cookies.\n")
+            log("Using saved sign-in cookies.\n")
             common += listOf("--cookies", Cookies.file(ctx).absolutePath)
             prefs.getString("cookieUserAgent", null)?.takeIf { it.isNotBlank() }?.let {
                 common += listOf("--add-header", "User-Agent:$it")
@@ -425,6 +439,10 @@ object JobRunner {
     private fun explainErrors() {
         val text = synchronized(logBuf) { logBuf.takeLast(20_000).toString() }
         when {
+            text.contains("[twitter]") -> log(
+                "\nX wouldn't share this post without a login (it may be age-restricted, protected, or X is blocking " +
+                    "anonymous access). Tap \"Sign in to X\", then Run again.\n"
+            )
             text.contains("Sign in to confirm") || text.contains("not a bot") -> log(
                 "\nYouTube wants a signed-in session. Tap \"Sign in to YouTube\" (or import a cookies.txt), then Run again.\n"
             )

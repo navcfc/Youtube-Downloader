@@ -13,13 +13,16 @@ import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.button.MaterialButton
 
-/** Sign in to YouTube in a WebView, then save its cookies for yt-dlp. */
+/** Sign in to YouTube or X in a WebView, then save its cookies for yt-dlp. */
 class SignInActivity : AppCompatActivity() {
     private lateinit var web: WebView
+    private lateinit var site: Cookies.Site
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        site = runCatching { Cookies.Site.valueOf(intent.getStringExtra(EXTRA_SITE) ?: "") }.getOrDefault(Cookies.Site.YOUTUBE)
+        title = "Sign in to ${site.label}"
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val done = MaterialButton(this).apply {
             text = getString(R.string.sign_in_done)
@@ -50,20 +53,22 @@ class SignInActivity : AppCompatActivity() {
         })
 
         web.loadUrl(
-            "https://accounts.google.com/ServiceLogin?service=youtube&continue=" +
+            if (site == Cookies.Site.X) "https://x.com/i/flow/login"
+            else "https://accounts.google.com/ServiceLogin?service=youtube&continue=" +
                 "https%3A%2F%2Fwww.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue%26next%3D%252F"
         )
     }
 
     private fun save() {
-        val (count, signedIn) = Cookies.saveFromWebView(this, web.settings.userAgentString ?: "")
-        val msg = when {
-            count == 0 -> "No YouTube cookies yet. Finish signing in first."
-            !signedIn -> "Saved $count cookies, but you don't look signed in yet."
-            else -> "Signed in. Downloads will use this YouTube session."
-        }
+        val signedIn = Cookies.saveFromWebView(this, site, web.settings.userAgentString ?: "")
+        val msg = if (signedIn) "Signed in. Downloads will use this ${site.label} session."
+        else "You don't look signed in to ${site.label} yet. Finish signing in first."
         Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
-        if (count > 0 && signedIn) finish()
+        if (signedIn) finish()
+    }
+
+    companion object {
+        const val EXTRA_SITE = "site"
     }
 
     override fun onDestroy() {

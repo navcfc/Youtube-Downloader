@@ -60,7 +60,8 @@ class MainActivity : AppCompatActivity() {
         b.run.setOnClickListener { start() }
         b.url.setOnEditorActionListener { _, id, _ -> if (id == EditorInfo.IME_ACTION_GO) { start(); true } else false }
         b.clipClear.setOnClickListener { b.clipStart.setText(""); b.clipEnd.setText("") }
-        b.signIn.setOnClickListener { startActivity(Intent(this, SignInActivity::class.java)) }
+        b.signIn.setOnClickListener { openSignIn(Cookies.Site.YOUTUBE) }
+        b.signInX.setOnClickListener { openSignIn(Cookies.Site.X) }
         b.importCookies.setOnClickListener { importCookies.launch(arrayOf("text/plain", "*/*")) }
         b.clearCookies.setOnClickListener { Cookies.clear(this); refreshCookieStatus() }
         b.updateTools.setOnClickListener {
@@ -114,11 +115,18 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun openSignIn(site: Cookies.Site) {
+        startActivity(Intent(this, SignInActivity::class.java).putExtra(SignInActivity.EXTRA_SITE, site.name))
+    }
+
     private fun refreshCookieStatus() {
+        val sites = Cookies.signedInLabels(this)
         b.cookieStatus.text = when {
-            !Cookies.present(this) -> "Not signed in. Only needed if YouTube asks you to confirm you're not a bot."
+            !Cookies.present(this) ->
+                "Not signed in. Only needed if YouTube asks you to confirm you're not a bot, or X won't share a post."
             prefs().getString("cookieSource", "") == "file" -> "Using an imported cookies.txt."
-            else -> "Signed in – downloads use your YouTube session."
+            sites.isNotEmpty() -> "Signed in to ${sites.joinToString(" and ")}."
+            else -> "Using saved sign-in cookies."
         }
     }
 
@@ -139,7 +147,7 @@ class MainActivity : AppCompatActivity() {
         }
         val idle = !s.running
         listOf(b.run, b.paste, b.url, b.cbVideo, b.cbSubs, b.cbAudio, b.cbNotes, b.quality, b.clipMethod,
-            b.clipStart, b.clipEnd, b.clipClear, b.signIn, b.importCookies, b.clearCookies, b.updateTools)
+            b.clipStart, b.clipEnd, b.clipClear, b.signIn, b.signInX, b.importCookies, b.clearCookies, b.updateTools)
             .forEach { it.isEnabled = idle }
         b.cancel.isEnabled = s.running
     }

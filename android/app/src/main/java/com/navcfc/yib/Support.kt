@@ -20,31 +20,49 @@ object Cookies {
 
     fun present(ctx: Context) = file(ctx).let { it.exists() && it.length() > 0 }
 
-    /** Returns how many youtube.com cookies were saved and whether they look signed in. */
-    fun saveFromWebView(ctx: Context, userAgent: String): Pair<Int, Boolean> {
+    enum class Site(val url: String, val domain: String, val loginCookies: Set<String>, val label: String) {
+        YOUTUBE("https://www.youtube.com", ".youtube.com", setOf("SAPISID", "__Secure-3PAPISID", "LOGIN_INFO"), "YouTube"),
+        X("https://x.com", ".x.com", setOf("auth_token"), "X"),
+    }
+
+    /**
+     * Writes every site's WebView cookies into one cookies.txt (so signing in to X keeps the YouTube
+     * session and vice versa). Returns whether [site] now looks signed in.
+     */
+    fun saveFromWebView(ctx: Context, site: Site, userAgent: String): Boolean {
         val cm = CookieManager.getInstance()
         cm.flush()
-        val raw = cm.getCookie("https://www.youtube.com") ?: ""
         val expiry = System.currentTimeMillis() / 1000 + 365L * 86400
         val sb = StringBuilder("# Netscape HTTP Cookie File\n")
-        var count = 0
-        var signedIn = false
-        for (part in raw.split(";")) {
-            val c = part.trim()
-            val i = c.indexOf('=')
-            if (i <= 0) continue
-            val name = c.substring(0, i)
-            val value = c.substring(i + 1)
-            if (name == "SAPISID" || name == "__Secure-3PAPISID" || name == "LOGIN_INFO") signedIn = true
-            sb.append(listOf(".youtube.com", "TRUE", "/", "TRUE", expiry.toString(), name, value).joinToString("\t"))
-                .append("\n")
-            count++
+        val signedIn = mutableSetOf<String>()
+        for (s in Site.values()) {
+            val raw = cm.getCookie(s.url) ?: continue
+            val domains = if (s == Site.X) listOf(".x.com", ".twitter.com") else listOf(s.domain)
+            for (part in raw.split(";")) {
+                val c = part.trim()
+                val i = c.indexOf('=')
+                if (i <= 0) continue
+                val name = c.substring(0, i)
+                val value = c.substring(i + 1)
+                if (name in s.loginCookies) signedIn += s.name
+                for (d in domains) {
+                    sb.append(listOf(d, "TRUE", "/", "TRUE", expiry.toString(), name, value).joinToString("\t")).append("\n")
+                }
+            }
         }
-        if (count > 0) {
-            file(ctx).writeText(sb.toString())
-            ctx.prefs().edit().putString("cookieUserAgent", userAgent).putString("cookieSource", "signin").apply()
-        }
-        return count to signedIn
+        if (signedIn.isEmpty()) return false
+        file(ctx).writeText(sb.toString())
+        ctx.prefs().edit()
+            .putString("cookieUserAgent", userAgent)
+            .putString("cookieSource", "signin")
+            .putStringSet("signedInSites", signedIn)
+            .apply()
+        return site.name in signedIn
+    }
+
+    fun signedInLabels(ctx: Context): List<String> {
+        val names = ctx.prefs().getStringSet("signedInSites", emptySet()).orEmpty()
+        return Site.values().filter { it.name in names }.map { it.label }
     }
 
     fun importFile(ctx: Context, uri: Uri): Boolean {
@@ -52,13 +70,13 @@ object Cookies {
         if (!text.contains("\t")) return false
         val body = if (text.startsWith("# Netscape") || text.startsWith("# HTTP")) text else "# Netscape HTTP Cookie File\n$text"
         file(ctx).writeText(body)
-        ctx.prefs().edit().remove("cookieUserAgent").putString("cookieSource", "file").apply()
+        ctx.prefs().edit().remove("cookieUserAgent").remove("signedInSites").putString("cookieSource", "file").apply()
         return true
     }
 
     fun clear(ctx: Context) {
         file(ctx).delete()
-        ctx.prefs().edit().remove("cookieUserAgent").remove("cookieSource").apply()
+        ctx.prefs().edit().remove("cookieUserAgent").remove("cookieSource").remove("signedInSites").apply()
         CookieManager.getInstance().removeAllCookies(null)
         CookieManager.getInstance().flush()
     }
